@@ -44,6 +44,10 @@ def _hash_record(record) -> str:
         if not stat.S_ISREG(before.st_mode):
             raise OSError("Path is no longer a regular file")
 
+        if (before.st_dev != record.device_id or
+            before.st_ino != record.file_id):
+            raise OSError("File was replaced since directory scan")
+
         if (before.st_size != record.size or
             before.st_mtime_ns != record.modified_ns):
             raise OSError("File changed since directory scan")
@@ -54,6 +58,12 @@ def _hash_record(record) -> str:
         if (after.st_size != before.st_size or
             after.st_mtime_ns != before.st_mtime_ns):
             raise OSError("File changed during hashing")
+
+        current = path.stat()
+
+        if (current.st_dev != after.st_dev or
+            current.st_ino != after.st_ino):
+            raise OSError("File was replaced during hashing")
 
     return file_hash
 

@@ -1,3 +1,5 @@
+import os
+
 from filesentry.duplicate_detector import find_duplicates
 from filesentry.scanner import scan_directory
 
@@ -43,13 +45,13 @@ def test_skips_files_that_cannot_be_hashed(tmp_path, monkeypatch):
     (tmp_path / "second.txt").write_text("same content")
     scan_result = scan_directory(tmp_path)
 
-    def failing_hash(path, algorithm="sha256"):
-        if str(path).endswith("first.txt"):
+    def failing_hash(file):
+        if file.name.endswith("first.txt"):
             raise PermissionError("Access denied")
         return "same-hash"
 
     monkeypatch.setattr(
-        "filesentry.duplicate_detector.calculate_hash",
+        "filesentry.duplicate_detector.calculate_hash_stream",
         failing_hash
     )
 
@@ -67,13 +69,13 @@ def test_reports_file_changed_during_hashing(tmp_path, monkeypatch):
 
     scan_result = scan_directory(tmp_path)
 
-    def changing_hash(path, algorithm="sha256"):
-        if str(path).endswith("first.txt"):
+    def changing_hash(file):
+        if file.name.endswith("first.txt"):
             first.write_text("modified content")
         return "same-hash"
 
     monkeypatch.setattr(
-        "filesentry.duplicate_detector.calculate_hash",
+        "filesentry.duplicate_detector.calculate_hash_stream",
         changing_hash
     )
 
@@ -82,3 +84,28 @@ def test_reports_file_changed_during_hashing(tmp_path, monkeypatch):
     assert result.groups == ()
     assert len(result.errors) == 1
     assert result.errors[0].path.endswith("first.txt")
+
+def test_detects_file_replaced_after_scan(tmp_path):
+    first = tmp_path / "first.text"
+    second = tmp_path / "second.txt"
+    replacement = tmp_path / "replcement.txt"
+
+    first.write_text("same content")
+    second.write_text("same content")
+
+    scan_result = scan_directory(tmp_path)
+
+    replacement.write_text("same content")
+    original_time = first.stat().st_mtime_ns
+    os.utime(replacement, ns=(original_time, original_time))
+
+    original = tmp_path / "original.txt"
+    os.replace(first, original)
+    os.replace(replacement, first)
+
+    result = find_duplicates(scan_result)
+
+    assert result.groups == ()
+    assert len(result.errors) == 1
+    assert result.errors[0].path == str(first)
+    assert "replaced since directory scan" in result.errors[0].message

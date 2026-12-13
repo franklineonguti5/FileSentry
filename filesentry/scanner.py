@@ -8,7 +8,10 @@ class FileRecord:
     path: str
     size: int
     modified_ns: int
-    created_ns: int
+    created_ns: int | None
+    device_id: int
+    file_id: int
+
 
 @dataclass(frozen=True, slots=True)
 class ScanError:
@@ -36,11 +39,9 @@ def scan_directory(directory: str | Path) -> ScanResult:
     root = Path(directory).expanduser()
 
     if root.is_symlink():
-        raise ValueError(f"Symbolic link roots are no supported: {root}")
-
+        raise ValueError(f"Symbolic link roots are not supported: {root}")
     if not root.exists():
         raise FileNotFoundError(f"Directory not found: {root}")
-
     if not root.is_dir():
         raise NotADirectoryError(f"Not a directory: {root}")
 
@@ -59,10 +60,9 @@ def scan_directory(directory: str | Path) -> ScanResult:
     for current_dir, directories, filenames in os.walk(
         root, topdown=True, followlinks=False, onerror=handle_error
     ):
-
         directories_scanned += 1
         current_path = Path(current_dir)
-        directories[:] =[
+        directories[:] = [
             name for name in directories
             if not (current_path / name).is_symlink()
         ]
@@ -71,7 +71,7 @@ def scan_directory(directory: str | Path) -> ScanResult:
             file_path = current_path / filename
 
             try:
-                metadata=file_path.lstat()
+                metadata = file_path.lstat()
                 if not stat.S_ISREG(metadata.st_mode):
                     continue
 
@@ -79,7 +79,9 @@ def scan_directory(directory: str | Path) -> ScanResult:
                     path=str(file_path),
                     size=metadata.st_size,
                     modified_ns=metadata.st_mtime_ns,
-                    created_ns=metadata.st_ctime_ns
+                    created_ns=getattr(metadata, "st_birthtime_ns", None),
+                    device_id=metadata.st_dev,
+                    file_id=metadata.st_ino
                 ))
             except OSError as error:
                 errors.append(ScanError(
@@ -88,7 +90,7 @@ def scan_directory(directory: str | Path) -> ScanResult:
                     message=str(error)
                 ))
 
-        files.sort(key=lambda record: record.path.casefold())
+    files.sort(key=lambda record: record.path.casefold())
 
     return ScanResult(
         root=str(root),

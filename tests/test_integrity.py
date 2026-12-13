@@ -23,7 +23,7 @@ def test_unchanged_file_is_detected(tmp_path):
     assert report.changes[0].status == "UNCHANGED"
     assert report.complete is True
 
-def test_modified_file_is_defected(tmp_path):
+def test_modified_file_is_detected(tmp_path):
     file = tmp_path / "first.txt"
     file.write_text("original content")
 
@@ -69,7 +69,7 @@ def test_baseline_and_report_handle_empty_directory(tmp_path):
     assert report.errors == ( )
     assert report.complete is True
 
-def test_incomplete_baseline_doesnot_claim_new_files(tmp_path):
+def test_incomplete_baseline_does_not_claim_new_files(tmp_path):
     first = tmp_path / "first.txt"
     first.write_text("original content")
 
@@ -91,7 +91,7 @@ def test_incomplete_baseline_doesnot_claim_new_files(tmp_path):
     assert second.status == "UNVERIFIED"
     assert report.complete is False
 
-def test_incomplete_current_scan_does_not_claim_deletionns(tmp_path):
+def test_incomplete_current_scan_does_not_claim_deletions(tmp_path):
     first = tmp_path / "first.txt"
     first.write_text("original_content")
 

@@ -1,7 +1,7 @@
 from filesentry.scanner import scan_directory
 import pytest
 
-def test_scans_files_recusively(tmp_path):
+def test_scans_files_recursively(tmp_path):
     (tmp_path / "first.txt").write_text("Hello")
     nested = tmp_path / "nested"
     nested.mkdir()
@@ -13,7 +13,7 @@ def test_scans_files_recusively(tmp_path):
     assert result.directories_scanned == 2
     assert result.total_size == 10
 
-def test_empty_dirctory(tmp_path):
+def test_empty_directory(tmp_path):
     result = scan_directory(tmp_path)
 
     assert result.total_files == 0
@@ -54,3 +54,15 @@ def test_symbolic_link_root_is_rejected(tmp_path):
 
     with pytest.raises(ValueError):
         scan_directory(link)
+
+def test_creation_time_is_not_misreported(tmp_path):
+    file = tmp_path / "sample.txt"
+    file.write_text("FileSentry")
+
+    result = scan_directory(tmp_path)
+    record = result.files[0]
+    metadata = file.lstat()
+
+    assert record.created_ns == getattr(
+        metadata, "st_birthtime_ns", None
+    )
